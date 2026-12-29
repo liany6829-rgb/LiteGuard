@@ -1,0 +1,52 @@
+LiteGuard Noncommercial Open-Source License
+Based on PolyForm Noncommercial License 1.0.0 (https://polyformproject.org/licenses/noncommercial/1.0.0)
+
+Copyright (c) 2026 LiteGuard Project Contributors
+
+=======================================================================
+非商用开源许可协议（中文核心条款摘要）
+=======================================================================
+
+1. 允许范围（非商业用途）：
+   任何个人、学生、研究者或非营利组织均可以免费下载、运行、学习、修改、
+   编译和再分发本软件的源代码或二进制版本，前提是：
+   - 仅用于个人学习、个人日常自用、教学研究或非营利开源分享；
+   - 保留本版权声明与原始项目链接；
+   - 修改后再分发时须继续遵守本非商用许可条款。
+
+2. 严格禁止的商业用途（未经作者书面授权）：
+   - 禁止直接或间接将本软件（或其修改/二次打包版本）用于任何商业售卖、
+     收费下载、付费会员增值、引流变现、捆绑广告或软件推广；
+   - 禁止将本软件作为商业产品/商业服务的一部分提供给第三方客户；
+   - 禁止企业、公司或商业机构在内部生产或商业运营中规模化部署使用；
+   - 禁止去除原作者版权声明或闭源后用于商业目的。
+
+3. 商业授权与免责声明：
+   - 如需商业使用授权，请联系项目作者获取书面许可。
+   - 本软件按“现状”（AS IS）提供，不附带任何明示或暗示的担保。作者及
+     贡献者不对因使用或无法使用本软件（包括清理文件、管理进程、调整服务
+     或安装驱动）导致的任何直接或间接数据损失承担赔偿责任。
+
+=======================================================================
+English Summary (PolyForm Noncommercial 1.0.0 Reference)
+=======================================================================
+
+This software is licensed under the PolyForm Noncommercial License 1.0.0.
+Full official text: https://polyformproject.org/licenses/noncommercial/1.0.0
+
+Permitted Use:
+  You may use, copy, modify, and distribute this software solely for
+  noncommercial purposes (personal use, academic study, research, or
+  non-profit community sharing), provided this notice is retained.
+
+Prohibited Commercial Use:
+  Commercial use of any kind — including selling, paid repackaging,
+  monetized bundling, SaaS/commercial distribution, or commercial
+  organizational deployment — is strictly prohibited without prior
+  written permission from the copyright holder.
+
+Disclaimer:
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+  EXPRESS OR IMPLIED. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+  HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING
+  FROM THE USE OF THE SOFTWARE.

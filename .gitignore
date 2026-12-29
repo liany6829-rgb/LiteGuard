@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+
+# 本机运行配置与敏感凭证（含 AI API Key / 本地记忆库 / 日志）
+config.json
+ai_memory.json
+*.log
+.env
+.env.*
+
+# 打包与临时文件
+build/
+dist/
+*.spec
+.DS_Store
+Thumbs.db

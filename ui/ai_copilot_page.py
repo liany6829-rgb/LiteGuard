@@ -419,8 +419,11 @@ class AICopilotPage(QWidget):
         self.show_selected_app("")
         while self.chat_msgs_layout.count() > 1:
             item = self.chat_msgs_layout.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
+            w = item.widget()
+            if w is not None:
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
         self._append_welcome_card()
 
     def _on_send_clicked(self) -> None:

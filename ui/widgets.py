@@ -323,15 +323,16 @@ class DiskBarWidget(QFrame):
             "QFrame:hover { border: 1px solid #38BDF8; background-color: #111826; }"
         )
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(14, 11, 14, 11)
-        lay.setSpacing(7)
+        lay.setContentsMargins(12, 10, 12, 10)
+        lay.setSpacing(6)
 
         top = QHBoxLayout()
-        self.lbl_name = QLabel(f"本地磁盘 ({device})  ·  查看去向 →")
-        self.lbl_name.setStyleSheet("font-weight: 600; color: #E2E8F0; border: none; background: transparent;")
+        top.setSpacing(6)
+        self.lbl_name = QLabel(f"本地磁盘 ({device})")
+        self.lbl_name.setStyleSheet("font-weight: 600; color: #E2E8F0; font-size: 12px; border: none; background: transparent;")
         self.lbl_info = QLabel("")
         self.lbl_info.setStyleSheet(
-            "color: #8B9BB2; font-family: 'Consolas', 'Microsoft YaHei UI'; font-size: 11.5px; border: none; background: transparent;"
+            "color: #8B9BB2; font-family: 'Consolas', 'Microsoft YaHei UI'; font-size: 11px; border: none; background: transparent;"
         )
         top.addWidget(self.lbl_name)
         top.addStretch()
@@ -351,7 +352,7 @@ class DiskBarWidget(QFrame):
     def update_usage(self, used_gb: float, total_gb: float, free_gb: float, percent: float) -> None:
         self.bar.setValue(int(round(percent)))
         self.lbl_info.setText(
-            f"已用 {used_gb:.1f} GB / {total_gb:.0f} GB  ·  可用 {free_gb:.1f} GB ({percent:.0f}%)"
+            f"{used_gb:.0f}/{total_gb:.0f}G · 剩 {free_gb:.0f}G ({percent:.0f}%)"
         )
         if percent >= 88:
             color = "#F87171"

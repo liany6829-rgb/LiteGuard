@@ -1046,8 +1046,11 @@ class MainWindow(QMainWindow):
         items = self._subtab_groups.get(nav_key)
         while self._subtab_layout.count():
             it = self._subtab_layout.takeAt(0)
-            if it.widget():
-                it.widget().deleteLater()
+            w = it.widget()
+            if w is not None:
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
         if not items:
             self._subtab_bar.setVisible(False)
             return
@@ -1189,8 +1192,8 @@ class MainWindow(QMainWindow):
         top_hdr.addWidget(btn_more_proc)
         top_lay.addLayout(top_hdr)
 
-        self.tbl_top_mem = QTableWidget(0, 4)
-        self.tbl_top_mem.setHorizontalHeaderLabels(["应用名称", "当前占用", "进程 / 读写", "状态"])
+        self.tbl_top_mem = QTableWidget(0, 3)
+        self.tbl_top_mem.setHorizontalHeaderLabels(["应用名称", "当前占用", "状态"])
         self.tbl_top_mem.verticalHeader().setVisible(False)
         self.tbl_top_mem.setShowGrid(False)
         self.tbl_top_mem.verticalHeader().setDefaultSectionSize(30)
@@ -1206,11 +1209,9 @@ class MainWindow(QMainWindow):
         hdr = self.tbl_top_mem.horizontalHeader()
         hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
-        hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.Fixed)
-        hdr.setSectionResizeMode(3, QHeaderView.ResizeMode.Fixed)
-        self.tbl_top_mem.setColumnWidth(1, 82)
-        self.tbl_top_mem.setColumnWidth(2, 128)
-        self.tbl_top_mem.setColumnWidth(3, 108)
+        hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
+        self.tbl_top_mem.setColumnWidth(1, 92)
+        self.tbl_top_mem.setColumnWidth(2, 185)
         top_lay.addWidget(self.tbl_top_mem, 1)
 
         disk_card = QFrame()
@@ -1219,7 +1220,7 @@ class MainWindow(QMainWindow):
         disk_lay = QVBoxLayout(disk_card)
         disk_lay.setContentsMargins(14, 10, 14, 10)
         disk_lay.setSpacing(8)
-        lbl_disk = QLabel("磁盘空间（点击查看去向）")
+        lbl_disk = QLabel("磁盘空间")
         lbl_disk.setObjectName("SectionTitle")
         disk_lay.addWidget(lbl_disk)
         self.disk_container = QVBoxLayout()
@@ -1233,8 +1234,8 @@ class MainWindow(QMainWindow):
 
         self._home_bottom_grid.addWidget(top_card, 0, 0)
         self._home_bottom_grid.addWidget(disk_card, 0, 1)
-        self._home_bottom_grid.setColumnStretch(0, 8)
-        self._home_bottom_grid.setColumnStretch(1, 4)
+        self._home_bottom_grid.setColumnStretch(0, 13)
+        self._home_bottom_grid.setColumnStretch(1, 7)
         lay.addLayout(self._home_bottom_grid, 3)
         return page
 
@@ -2763,8 +2764,8 @@ class MainWindow(QMainWindow):
             else:
                 self._home_bottom_grid.addWidget(self._home_top_card, 0, 0)
                 self._home_bottom_grid.addWidget(self._home_disk_card, 0, 1)
-                self._home_bottom_grid.setColumnStretch(0, 8)
-                self._home_bottom_grid.setColumnStretch(1, 4)
+                self._home_bottom_grid.setColumnStretch(0, 13)
+                self._home_bottom_grid.setColumnStretch(1, 7)
         if hasattr(self, "ai_copilot_page"):
             self.ai_copilot_page.apply_compact_mode(compact)
         if self._latest_snapshot is not None:
@@ -3730,7 +3731,7 @@ class MainWindow(QMainWindow):
             it = QTableWidgetItem(empty_msg)
             it.setForeground(QColor("#94A3B8" if cpu_baseline_pending else "#64748B"))
             self.tbl_top_mem.setItem(0, 0, it)
-            for c in (1, 2, 3):
+            for c in (1, 2):
                 self.tbl_top_mem.setItem(0, c, QTableWidgetItem("--"))
             self._rank_row_keys.append("")
             return
@@ -3739,16 +3740,15 @@ class MainWindow(QMainWindow):
         val_color = {"cpu": "#56CCF2", "mem": "#A78BFA", "gpu": "#2DD4BF"}.get(self._dash_metric, "#56CCF2")
         if self.game_mgr.active:
             val_color = "#FF6B35"
-        for r, (key, label, vtxt, pio, stxt, avail) in enumerate(rows_data):
+        for r, (key, label, vtxt, _pio, stxt, avail) in enumerate(rows_data):
             self._rank_row_keys.append(key)
             self.tbl_top_mem.setItem(r, 0, QTableWidgetItem(label))
             vi = QTableWidgetItem(vtxt if avail else "暂无数据")
             vi.setForeground(QColor(val_color if avail else "#64748B"))
             self.tbl_top_mem.setItem(r, 1, vi)
-            self.tbl_top_mem.setItem(r, 2, QTableWidgetItem(pio))
             si = QTableWidgetItem(stxt)
             si.setForeground(QColor("#94A3B8"))
-            self.tbl_top_mem.setItem(r, 3, si)
+            self.tbl_top_mem.setItem(r, 2, si)
 
     # ================= 强制结束 + 优雅退出流程 ================= #
 

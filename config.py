@@ -269,7 +269,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "suppressed_apps": [],
     "suppression_enabled": True,
     "wallpaper_enabled": False,
-    "wallpaper_layout": "avoid_left",
+    "wallpaper_layout": "center",
     "wallpaper_theme": "starfleet_cyan",
     "wallpaper_fps": 20,
     "wallpaper_pause_fullscreen": True,

@@ -108,7 +108,7 @@ PAGE_NAME_TO_INDEX: Dict[str, Tuple[int, str]] = {
     "daily_clean": (3, "日常后台清理"),
     "game_mode": (4, "游戏模式"),
     "c_drive": (5, "C 盘深度清理"),
-    "wallpaper": (6, "星舰动态壁纸"),
+    "wallpaper": (6, "星舰锁屏壁纸"),
     "startup": (7, "开机启动管理"),
     "hardware": (8, "显卡与驱动"),
 }

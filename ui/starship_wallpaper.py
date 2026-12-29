@@ -1,10 +1,13 @@
 import ctypes
 import math
+import os
 import random
 import socket
+import subprocess
 import time
 from collections import deque
 from ctypes import wintypes
+from pathlib import Path
 from typing import Deque, Dict, List, Optional, Tuple
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
@@ -908,21 +911,21 @@ class StarshipTelemetryCanvas(QWidget):
 
 
 class FullscreenPreviewWindow(QWidget):
-    """独立全屏预览窗（按 ESC 或双击即可退出）。"""
+    """独立全屏动态星舰锁屏屏保窗口（按 ESC 或双击即可退出）。"""
 
     closed_signal = Signal()
 
     def __init__(self, theme_key: str, layout_mode: str, fps: int, parent=None) -> None:
         super().__init__(parent)
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
-        self.setWindowTitle("星舰动态壁纸 · 全屏预览（按 ESC 退出）")
+        self.setWindowTitle("星舰动态锁屏 · 全屏屏保（按 ESC 退出）")
         self.canvas = StarshipTelemetryCanvas(preview_mode=True, parent=self)
         self.canvas.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.canvas.set_pause_when_occluded(False)
         self.canvas.set_theme(theme_key)
         self.canvas.set_layout_mode(layout_mode)
         self.canvas.set_fps(fps)
-        self.canvas.push_log("全屏预览已启动 · 按 ESC 或双击画面退出")
+        self.canvas.push_log("星舰动态锁屏已启动 · 按 ESC 或双击画面退出")
 
     def resizeEvent(self, event) -> None:
         self.canvas.setGeometry(self.rect())
@@ -936,86 +939,152 @@ class FullscreenPreviewWindow(QWidget):
         self.close()
 
     def closeEvent(self, event) -> None:
-        self.canvas._anim_timer.stop()
+        self.canvas.stop_timers()
         self.closed_signal.emit()
         super().closeEvent(event)
 
 
-class DesktopWallpaperHost:
-    """管理 Windows 桌面底层动态壁纸生命周期。"""
-
-    def __init__(self) -> None:
-        self.window: Optional[StarshipTelemetryCanvas] = None
-        self._original_style: Optional[int] = None
-        self._original_parent = None
-        self.workerw_hwnd: int = 0
-        self.attached: bool = False
-
-    def start(self, theme_key: str, layout_mode: str, fps: int, pause_fullscreen: bool) -> Tuple[bool, str]:
-        if self.attached and self.window is not None:
-            self.update_settings(theme_key, layout_mode, fps, pause_fullscreen)
-            return True, "动态壁纸已在桌面运行中"
-
-        workerw = find_desktop_workerw()
-        if not workerw or not _user32.IsWindow(workerw) or _get_window_class(workerw) != "WorkerW":
-            return False, "未能定位 Windows 桌面底层 WorkerW（可能处于远程桌面或精简壳模式），可使用「全屏预览」体验。"
-
-        screen = QApplication.primaryScreen()
-        if not screen:
-            return False, "未检测到主显示器"
-
+def render_lockscreen_wallpaper_png(
+    theme_key: str,
+    layout_mode: str,
+    snap: Optional[SystemSnapshot] = None,
+    groups: Optional[List[AppGroup]] = None,
+    gpu_info: Optional[Dict[str, object]] = None,
+    intercept_count: int = 0,
+    game_mode: bool = False,
+    out_path: Optional[Path] = None,
+) -> Tuple[bool, str]:
+    """按主显示器原生分辨率离屏渲染高清星舰锁屏壁纸 PNG，渲染完成后立刻释放画布。"""
+    screen = QApplication.primaryScreen()
+    if screen is not None:
         geo = screen.geometry()
         dpr = screen.devicePixelRatio() or 1.0
-        phys_w = int(round(geo.width() * dpr))
-        phys_h = int(round(geo.height() * dpr))
+        width = max(1280, min(3840, int(round(geo.width() * dpr))))
+        height = max(720, min(2160, int(round(geo.height() * dpr))))
+    else:
+        width, height = 1920, 1080
 
-        win = StarshipTelemetryCanvas(preview_mode=False)
-        win.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool)
-        win.set_theme(theme_key)
-        win.set_layout_mode(layout_mode)
-        win.set_fps(fps)
-        win.set_pause_when_occluded(pause_fullscreen)
-        win.setGeometry(0, 0, geo.width(), geo.height())
-        self._original_style = None
-        win.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-        win.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+    save_dir = Path(os.environ.get("LOCALAPPDATA", ".")) / "LiteGuard" / "lockscreen"
+    save_dir.mkdir(parents=True, exist_ok=True)
+    target = out_path or (save_dir / f"liteguard_lockscreen_{theme_key}_{int(time.time())}.png")
+
+    canvas = StarshipTelemetryCanvas(preview_mode=True)
+    try:
+        canvas.stop_timers()
+        canvas.set_theme(theme_key)
+        canvas.set_layout_mode(layout_mode)
+        canvas.update_telemetry(snap, groups, intercept_count, game_mode)
+        if gpu_info:
+            canvas.update_gpu_telemetry(gpu_info)
+        canvas.resize(width, height)
+        pm = canvas.grab()
+        if pm.isNull() or not pm.save(str(target), "PNG"):
+            return False, "生成高清星舰锁屏壁纸图片失败。"
+        # 清理超过 5 张的历史临时锁屏图，避免占空间
+        old_files = sorted(save_dir.glob("liteguard_lockscreen_*.png"), key=lambda f: f.stat().st_mtime, reverse=True)
+        for old in old_files[5:]:
+            try:
+                old.unlink(missing_ok=True)
+            except OSError:
+                pass
+        return True, str(target)
+    except Exception as exc:
+        return False, f"渲染锁屏壁纸异常：{exc}"
+    finally:
+        canvas.stop_timers()
+        canvas.deleteLater()
+
+
+def apply_windows_lockscreen_image(image_path: str) -> Tuple[bool, str]:
+    """调用 Windows 原生 WinRT LockScreen.SetImageFileAsync 将图片设为系统锁屏壁纸（Win+L 即刻可见）。"""
+    p = Path(image_path).resolve()
+    if not p.exists() or not p.is_file():
+        return False, f"找不到锁屏壁纸文件：{image_path}"
+
+    safe_path = str(p).replace("'", "''")
+    ps_script = f"""
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {{
+    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+}})[0]
+$asTaskAction = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {{
+    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction'
+}})[0]
+[Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime] | Out-Null
+[Windows.System.UserProfile.LockScreen,Windows.System.UserProfile,ContentType=WindowsRuntime] | Out-Null
+$fileOp = [Windows.Storage.StorageFile]::GetFileFromPathAsync('{safe_path}')
+$fileTask = $asTaskGeneric.MakeGenericMethod([Windows.Storage.StorageFile]).Invoke($null, @($fileOp))
+$fileTask.Wait()
+$storageFile = $fileTask.Result
+$setOp = [Windows.System.UserProfile.LockScreen]::SetImageFileAsync($storageFile)
+$setTask = $asTaskAction.Invoke($null, @($setOp))
+$setTask.Wait()
+Write-Output 'LOCKSCREEN_APPLIED_OK'
+"""
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        res = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", ps_script],
+            capture_output=True,
+            timeout=20.0,
+            creationflags=creationflags,
+        )
+        out = res.stdout.decode("utf-8", errors="ignore").strip()
+        err = res.stderr.decode("utf-8", errors="ignore").strip()
+        if res.returncode == 0 and "LOCKSCREEN_APPLIED_OK" in out:
+            return True, f"已设为 Windows 系统锁屏壁纸！按 Win + L 锁屏即可查看效果。\n图片已保存至：{p}"
+        detail = err or out or f"退出码 {res.returncode}"
+        return False, f"调用 Windows 锁屏接口未成功（可能是系统组策略锁定了锁屏背景）：{detail[:180]}\n高清图片已生成至：{p}，可在系统「设置 → 个性化 → 锁屏界面」手动选用。"
+    except subprocess.TimeoutExpired:
+        return False, f"设置系统锁屏壁纸超时。高清图片已保存至：{p}。"
+    except Exception as exc:
+        return False, f"设置系统锁屏壁纸失败：{exc}\n高清图片已保存至：{p}。"
+
+
+def open_windows_lockscreen_settings() -> Tuple[bool, str]:
+    """打开 Windows 原生锁屏个性化设置页面。"""
+    try:
+        os.startfile("ms-settings:lockscreen")
+        return True, "已请求打开 Windows 锁屏界面设置。"
+    except Exception as exc:
+        return False, f"打开系统锁屏设置失败：{exc}"
+
+
+class LockscreenOverlayHost:
+    """管理全屏动态星舰锁屏屏保生命周期（纯按需触发，退出即释放）。"""
+
+    def __init__(self) -> None:
+        self.window: Optional[FullscreenPreviewWindow] = None
+        self.attached: bool = False
+
+    def start(self, theme_key: str, layout_mode: str, fps: int, pause_fullscreen: bool = True) -> Tuple[bool, str]:
+        _ = pause_fullscreen
+        if self.attached and self.window is not None and self.window.isVisible():
+            self.update_settings(theme_key, layout_mode, fps, pause_fullscreen)
+            return True, "星舰动态锁屏已在运行中"
+        win = FullscreenPreviewWindow(theme_key, layout_mode, fps)
+        win.closed_signal.connect(self._on_closed)
         self.window = win
-        try:
-            hwnd = int(win.winId())
-            self._original_style = _checked_window_call(_user32.GetWindowLongW, hwnd, GWL_STYLE)
-            self._original_parent = _user32.GetParent(hwnd)
-            style = (self._original_style & ~(WS_POPUP | WS_VISIBLE)) | WS_CHILD
-            _checked_window_call(_user32.SetWindowLongW, hwnd, GWL_STYLE, style)
-            _checked_window_call(_user32.SetParent, hwnd, workerw)
-            if _user32.GetParent(hwnd) != workerw:
-                raise OSError("桌面父窗口校验失败")
-            win.show()
-            if not _user32.SetWindowPos(
-                hwnd, 0, 0, 0, phys_w, phys_h,
-                SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED,
-            ):
-                raise ctypes.WinError(ctypes.get_last_error())
-            if _user32.GetParent(hwnd) != workerw:
-                raise OSError("桌面窗口已失效")
-        except Exception as exc:
-            self.stop()
-            return False, f"壁纸挂载失败，已关闭窗口：{exc}"
-
-        self.workerw_hwnd = workerw
         self.attached = True
-        win.push_log("轨道全息动态壁纸已挂载至桌面底层")
-        return True, "动态壁纸已开启，回到桌面（Win+D）即可看到实时全息监控。"
+        win.showFullScreen()
+        return True, "已启动全屏星舰动态锁屏，按 ESC 或双击屏幕即可退出。"
 
-    def update_settings(self, theme_key: str, layout_mode: str, fps: int, pause_fullscreen: bool) -> None:
+    def _on_closed(self) -> None:
+        self.attached = False
+        self.window = None
+
+    def update_settings(self, theme_key: str, layout_mode: str, fps: int, pause_fullscreen: bool = True) -> None:
+        _ = pause_fullscreen
         if self.window is not None:
-            self.window.set_theme(theme_key)
-            self.window.set_layout_mode(layout_mode)
-            self.window.set_fps(fps)
-            self.window.set_pause_when_occluded(pause_fullscreen)
+            self.window.canvas.set_theme(theme_key)
+            self.window.canvas.set_layout_mode(layout_mode)
+            self.window.canvas.set_fps(fps)
 
     def update_gpu_telemetry(self, gpu_info: Dict[str, object]) -> None:
         if self.attached and self.window is not None:
-            self.window.update_gpu_telemetry(gpu_info)
+            self.window.canvas.update_gpu_telemetry(gpu_info)
 
     def update_telemetry(
         self,
@@ -1026,31 +1095,22 @@ class DesktopWallpaperHost:
         new_logs: Optional[List[str]] = None,
     ) -> None:
         if self.attached and self.window is not None:
-            self.window.update_telemetry(snap, groups, intercept_count, game_mode, new_logs)
+            self.window.canvas.update_telemetry(snap, groups, intercept_count, game_mode, new_logs)
 
     def push_log(self, msg: str) -> None:
         if self.attached and self.window is not None:
-            self.window.push_log(msg)
+            self.window.canvas.push_log(msg)
 
     def stop(self) -> None:
         win = self.window
-        workerw = self.workerw_hwnd
         self.window = None
-        self.workerw_hwnd = 0
         self.attached = False
-        if win is None:
-            return
-        try:
-            win._anim_timer.stop()
-            win._occ_timer.stop()
-            win.hide()
-            hwnd = int(win.effectiveWinId() or 0)
-            if self._original_style is not None and hwnd and _user32.IsWindow(hwnd):
-                _user32.SetParent(hwnd, self._original_parent)
-                _user32.SetWindowLongW(hwnd, GWL_STYLE, self._original_style & ~WS_VISIBLE)
-        finally:
-            win.close()
-            win.deleteLater()
-            if workerw and _user32.IsWindow(workerw):
-                _user32.InvalidateRect(workerw, None, True)
-                refresh_windows_wallpaper()
+        if win is not None:
+            try:
+                win.close()
+            except Exception:
+                pass
+
+
+# 兼容旧名称引用
+DesktopWallpaperHost = LockscreenOverlayHost

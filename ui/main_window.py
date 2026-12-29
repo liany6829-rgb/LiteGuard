@@ -569,7 +569,7 @@ class MainWindow(QMainWindow):
         self.monitor = SystemMonitor()
         self.game_mgr = GameModeManager()
         self.suppression_guard = SuppressionGuard()
-        # 星舰动态壁纸改为彻底触发式懒加载：未开启时不实例化画布、不挂载宿主、零定时器开销
+        # 星舰锁屏壁纸彻底按需加载：未打开时不实例化画布、不启动定时器、零后台开销
         self.wallpaper_host: Optional[Any] = None
         self.wallpaper_preview: Optional[Any] = None
         self._fullscreen_preview: Optional[Any] = None
@@ -690,9 +690,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(260, lambda: self._schedule_sample(force_processes=True))
         QTimer.singleShot(340, lambda: self._start_gpu_query(include_adapters=False))
 
-        # 仅当用户配置明确开启了动态壁纸时才延迟按需实例化挂载
-        if bool(self.cfg.get("wallpaper_enabled", False)):
-            QTimer.singleShot(900, lambda: self._set_wallpaper_enabled(True, silent=True))
+        # 锁屏壁纸由 Windows 原生托管或手动触发全屏动态锁屏，启动时不再自动挂载桌面壁纸
 
     # ================= UI 总体搭建 ================= #
 
@@ -747,7 +745,7 @@ class MainWindow(QMainWindow):
             3: ("日常后台清理", "批量释放闲置后台与整理工作集"),
             4: ("游戏模式", "一键聚焦性能并管理电源计划"),
             5: ("C 盘清理", "安全清理缓存与定位超大文件"),
-            6: ("星舰动态壁纸", "实时硬件遥测桌面背景与全屏预览"),
+            6: ("星舰锁屏壁纸", "一键设为 Windows 原生锁屏壁纸与全屏动态锁屏屏保"),
             7: ("开机启动管理", "精简自启项并缩短系统启动时间"),
             8: ("显卡与驱动", "独立显卡运行监测、应用独显开关、硬盘健康与驱动自动补齐"),
             9: ("AI 领航员", "电脑专家级智能体检、程序深度剖析与全功能受控调度"),
@@ -761,13 +759,13 @@ class MainWindow(QMainWindow):
             1: 1, 3: 1,  # 进程与后台 -> 进程管理 / 日常后台清理
             7: 7, 2: 7,  # 自启与防偷跑 -> 开机启动 / 服务与封停观察
             5: 5, 10: 5,  # C 盘深度清理 -> C 盘深度清理 / 软件升级与卸载
-            8: 8, 4: 8, 6: 8,  # 显卡·游戏·壁纸 -> 显卡与驱动 / 游戏模式 / 动态壁纸
+            8: 8, 4: 8, 6: 8,  # 显卡·游戏·锁屏 -> 显卡与驱动 / 游戏模式 / 星舰锁屏壁纸
         }
         self._subtab_groups: Dict[int, List[Tuple[str, int]]] = {
             1: [("进程管理", 1), ("日常后台清理", 3)],
             5: [("C 盘深度清理", 5), ("软件升级与卸载", 10)],
             7: [("开机启动管理", 7), ("服务与封停观察", 2)],
-            8: [("显卡与驱动", 8), ("游戏模式", 4), ("星舰动态壁纸", 6)],
+            8: [("显卡与驱动", 8), ("游戏模式", 4), ("星舰锁屏壁纸", 6)],
         }
 
         nav_groups = [
@@ -781,7 +779,7 @@ class MainWindow(QMainWindow):
                 ("C 盘深度清理", "drive", 5),
             ]),
             ("硬件与场景", [
-                ("显卡·游戏·壁纸", "gpu", 8),
+                ("显卡·游戏·锁屏", "gpu", 8),
             ]),
         ]
 
@@ -946,13 +944,13 @@ class MainWindow(QMainWindow):
         self.btn_low_power.toggled.connect(self._on_toggle_low_power)
         tb_lay.addWidget(self.btn_low_power)
 
-        self.btn_top_wallpaper = QPushButton(" 壁纸")
+        self.btn_top_wallpaper = QPushButton(" 锁屏壁纸")
         self.btn_top_wallpaper.setIcon(make_vector_icon("wallpaper", "#94A3B8", 14))
         self.btn_top_wallpaper.setObjectName("SecondaryBtn")
         self.btn_top_wallpaper.setStyleSheet("padding: 4px 9px; font-size: 11.5px;")
         self.btn_top_wallpaper.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_top_wallpaper.setToolTip("触发式动态壁纸：未开启时零加载、零占用")
-        self.btn_top_wallpaper.clicked.connect(self._toggle_wallpaper)
+        self.btn_top_wallpaper.setToolTip("打开星舰锁屏壁纸：一键设为 Windows 锁屏壁纸或启动全屏动态锁屏")
+        self.btn_top_wallpaper.clicked.connect(lambda: self._switch_page(6))
         tb_lay.addWidget(self.btn_top_wallpaper)
 
         vsep = QFrame()
@@ -1080,7 +1078,7 @@ class MainWindow(QMainWindow):
             selected = self._get_selected_proc_meta() if previous == 1 else None
             self.ai_engine.selected_app = selected[1] if selected else ""
             self.ai_copilot_page.show_selected_app(self.ai_engine.selected_app)
-        # 离开壁纸页且未启用桌面壁纸时，立刻释放预览画布与定时器，保持零开销
+        # 离开锁屏壁纸页且未启动动态锁屏时，立刻释放预览画布与定时器，保持零开销
         if previous == 6 and index != 6 and not self._is_wallpaper_attached():
             self._release_wallpaper_preview()
 
@@ -1981,7 +1979,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(tabs, 1)
         return page
 
-    # ================= Page 6: 星舰动态壁纸控制中心 ================= #
+    # ================= Page 6: 星舰锁屏壁纸控制中心 ================= #
 
     def _build_wallpaper_page(self) -> QWidget:
         page = QWidget()
@@ -1992,11 +1990,11 @@ class MainWindow(QMainWindow):
         hdr = QHBoxLayout()
         col = QVBoxLayout()
         col.setSpacing(2)
-        t = QLabel("星际迷航 · 星舰舰桥动态桌面壁纸")
+        t = QLabel("星际迷航 · 星舰锁屏壁纸")
         t.setObjectName("PageTitle")
         d = QLabel(
-            "将实时星舰战术雷达与「每个后台软件正在干嘛」直接嵌入 Windows 桌面底层（位于桌面图标后方，绝不遮挡图标）。"
-            "运行全屏游戏或最大化窗口时自动休眠，零资源浪费。"
+            "一键生成高清星舰主题设为 Windows 系统锁屏壁纸（按 Win+L 即刻可见），或按需启动全屏动态星舰锁屏屏保（按 ESC / 双击退出）。"
+            "平时完全休眠，零 CPU / 显存开销。"
         )
         d.setWordWrap(True)
         d.setObjectName("PageDesc")
@@ -2004,17 +2002,23 @@ class MainWindow(QMainWindow):
         col.addWidget(d)
         hdr.addLayout(col, 1)
 
-        self.btn_wall_preview = QPushButton("全屏预览")
-        self.btn_wall_preview.setObjectName("SecondaryBtn")
+        btn_sys_lock = QPushButton("系统锁屏设置")
+        btn_sys_lock.setObjectName("SecondaryBtn")
+        btn_sys_lock.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_sys_lock.clicked.connect(self._open_system_lockscreen_settings)
+
+        self.btn_wall_preview = QPushButton("启动全屏动态锁屏")
+        self.btn_wall_preview.setObjectName("HoloBtn")
         self.btn_wall_preview.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_wall_preview.clicked.connect(self._open_fullscreen_preview)
 
-        self.btn_wall_toggle = QPushButton("设为桌面动态壁纸")
+        self.btn_wall_toggle = QPushButton("设为 Windows 锁屏壁纸")
         self.btn_wall_toggle.setObjectName("PrimaryBtn")
         self.btn_wall_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_wall_toggle.setMinimumWidth(185)
-        self.btn_wall_toggle.clicked.connect(self._toggle_wallpaper)
+        self.btn_wall_toggle.clicked.connect(self._apply_windows_lockscreen_wallpaper)
 
+        hdr.addWidget(btn_sys_lock)
         hdr.addWidget(self.btn_wall_preview)
         hdr.addWidget(self.btn_wall_toggle)
         lay.addLayout(hdr)
@@ -2033,16 +2037,16 @@ class MainWindow(QMainWindow):
         ph_lay = QVBoxLayout(self._wall_placeholder)
         ph_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
         ph_lay.setSpacing(10)
-        ph_title = QLabel("星舰动态壁纸当前处于「触发式休眠」状态")
+        ph_title = QLabel("星舰锁屏壁纸当前处于「按需休眠」状态")
         ph_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         ph_title.setStyleSheet("color: #E2E8F0; font-size: 14.5px; font-weight: 700; border: none; background: transparent;")
         ph_desc = QLabel(
-            "未开启时不会加载渲染画布，也不占用任何 CPU / 显存。\n"
-            "点击右上角「设为桌面动态壁纸」或下方按钮，才会按需启动渲染引擎。"
+            "未预览时不会加载渲染画布，也不占用任何 CPU / 显存。\n"
+            "点击右上角「设为 Windows 锁屏壁纸」可直接应用到 Win+L 锁屏界面，或点击下方按钮预览效果。"
         )
         ph_desc.setAlignment(Qt.AlignmentFlag.AlignCenter)
         ph_desc.setStyleSheet("color: #94A3B8; font-size: 12px; border: none; background: transparent;")
-        btn_load_preview = QPushButton("加载动态预览")
+        btn_load_preview = QPushButton("加载锁屏效果预览")
         btn_load_preview.setObjectName("HoloBtn")
         btn_load_preview.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_load_preview.clicked.connect(self._on_load_wallpaper_preview_clicked)
@@ -2060,7 +2064,7 @@ class MainWindow(QMainWindow):
         cl.setContentsMargins(16, 12, 16, 12)
         cl.setSpacing(6)
 
-        cl.addWidget(QLabel("视觉主题："))
+        cl.addWidget(QLabel("锁屏主题："))
         self.cmb_wall_theme = QComboBox()
         self._theme_keys = list(WALLPAPER_THEMES.keys())
         for k in self._theme_keys:
@@ -2071,16 +2075,16 @@ class MainWindow(QMainWindow):
         self.cmb_wall_theme.currentIndexChanged.connect(self._on_wallpaper_settings_changed)
         cl.addWidget(self.cmb_wall_theme)
 
-        cl.addWidget(QLabel("桌面布局："))
+        cl.addWidget(QLabel("锁屏布局："))
         self.cmb_wall_layout = QComboBox()
-        self.cmb_wall_layout.addItem("左侧留白避让桌面图标（推荐）", "avoid_left")
-        self.cmb_wall_layout.addItem("居中全屏星舰指挥台", "center")
-        saved_layout = self.cfg.get("wallpaper_layout", "avoid_left")
+        self.cmb_wall_layout.addItem("右侧避让锁屏时钟", "avoid_left")
+        self.cmb_wall_layout.addItem("居中全屏星舰指挥台（推荐）", "center")
+        saved_layout = self.cfg.get("wallpaper_layout", "center")
         self.cmb_wall_layout.setCurrentIndex(0 if saved_layout == "avoid_left" else 1)
         self.cmb_wall_layout.currentIndexChanged.connect(self._on_wallpaper_settings_changed)
         cl.addWidget(self.cmb_wall_layout)
 
-        cl.addWidget(QLabel("动效帧率："))
+        cl.addWidget(QLabel("动态锁屏帧率："))
         self.cmb_wall_fps = QComboBox()
         self.cmb_wall_fps.addItem("省电 12 FPS", 12)
         self.cmb_wall_fps.addItem("均衡 20 FPS（推荐）", 20)
@@ -2090,7 +2094,7 @@ class MainWindow(QMainWindow):
         self.cmb_wall_fps.currentIndexChanged.connect(self._on_wallpaper_settings_changed)
         cl.addWidget(self.cmb_wall_fps)
 
-        self.chk_wall_pause = QCheckBox("全屏/游戏时自动休眠 (0% CPU)")
+        self.chk_wall_pause = QCheckBox("全屏/游戏时自动休眠动态锁屏 (0% CPU)")
         self.chk_wall_pause.setChecked(bool(self.cfg.get("wallpaper_pause_fullscreen", True)))
         self.chk_wall_pause.toggled.connect(self._on_wallpaper_settings_changed)
         lay.addWidget(self.chk_wall_pause)
@@ -2632,7 +2636,7 @@ class MainWindow(QMainWindow):
         act_ai.triggered.connect(self._open_ai_checkup_from_tray)
         self.act_tray_game = QAction("开启游戏曲速模式", self)
         self.act_tray_game.triggered.connect(self._toggle_game_mode)
-        self.act_tray_wall = QAction("开启星舰动态壁纸", self)
+        self.act_tray_wall = QAction("启动星舰动态锁屏", self)
         self.act_tray_wall.triggered.connect(self._toggle_wallpaper)
         act_ball = QAction("🎯 显示/隐藏悬浮曲速球", self)
         act_ball.triggered.connect(lambda: self.chk_ball.setChecked(not self.chk_ball.isChecked()))
@@ -3061,7 +3065,7 @@ class MainWindow(QMainWindow):
             f"{APP_NAME} v{APP_VERSION} | 内存 {snap.mem_pct:.0f}% ({snap.mem_used_gb}/{snap.mem_total_gb}GB) | CPU {snap.cpu_pct:.0f}%"
         )
 
-        # 2) 按需推送遥测数据到已激活的星舰动态壁纸、全屏预览窗或已加载的小预览窗（未开启时零开销）
+        # 2) 按需推送遥测数据到已激活的星舰动态锁屏、全屏锁屏窗或已加载的小预览窗（未开启时零开销）
         if self._is_wallpaper_attached() and self.wallpaper_host is not None:
             self.wallpaper_host.update_telemetry(
                 snap, self._latest_groups, self.suppression_guard.total_intercepted, self.game_mgr.active, suppress_logs
@@ -5147,7 +5151,7 @@ class MainWindow(QMainWindow):
         else:
             QMessageBox.warning(self, "操作失败", "移入回收站失败，文件可能正被占用或权限不足。")
 
-    # ================= 星舰动态壁纸逻辑 ================= #
+    # ================= 星舰锁屏壁纸逻辑 ================= #
 
     def _get_wallpaper_params(self) -> Tuple[str, str, int, bool]:
         theme_key = self.cmb_wall_theme.currentData() or "starfleet_cyan"
@@ -5167,8 +5171,8 @@ class MainWindow(QMainWindow):
 
     def _ensure_wallpaper_host(self) -> Any:
         if self.wallpaper_host is None:
-            from ui.starship_wallpaper import DesktopWallpaperHost
-            self.wallpaper_host = DesktopWallpaperHost()
+            from ui.starship_wallpaper import LockscreenOverlayHost
+            self.wallpaper_host = LockscreenOverlayHost()
         return self.wallpaper_host
 
     def _ensure_wallpaper_preview(self) -> Any:
@@ -5227,6 +5231,64 @@ class MainWindow(QMainWindow):
             self._fullscreen_preview.canvas.set_layout_mode(layout_mode)
             self._fullscreen_preview.canvas.set_fps(fps)
 
+    def _apply_windows_lockscreen_wallpaper(self) -> None:
+        """离屏渲染当前选中主题的高清星舰图片，并调用 Windows 原生 WinRT 接口设为系统锁屏壁纸。"""
+        from ui.starship_wallpaper import apply_windows_lockscreen_image, render_lockscreen_wallpaper_png
+
+        theme_key, layout_mode, _, _ = self._get_wallpaper_params()
+        gpu_dict = self._gpu_to_dict(self._latest_gpu) if self._latest_gpu is not None else None
+
+        self.btn_wall_toggle.setEnabled(False)
+        self.btn_wall_toggle.setText("正在生成并应用锁屏...")
+        QApplication.processEvents()
+
+        ok_render, img_or_err = render_lockscreen_wallpaper_png(
+            theme_key=theme_key,
+            layout_mode=layout_mode,
+            snap=self._latest_snapshot,
+            groups=self._latest_groups,
+            gpu_info=gpu_dict,
+            intercept_count=self.suppression_guard.total_intercepted,
+            game_mode=self.game_mgr.active,
+        )
+        if not ok_render:
+            self.btn_wall_toggle.setEnabled(True)
+            self.btn_wall_toggle.setText("设为 Windows 锁屏壁纸")
+            QMessageBox.warning(self, "锁屏壁纸生成失败", img_or_err)
+            return
+
+        class _LockscreenApplyWorker(QThread):
+            done = Signal(bool, str)
+
+            def __init__(self, path: str, parent=None) -> None:
+                super().__init__(parent)
+                self._path = path
+
+            def run(self) -> None:
+                ok, msg = apply_windows_lockscreen_image(self._path)
+                self.done.emit(ok, msg)
+
+        w = _LockscreenApplyWorker(img_or_err, self)
+        self._lockscreen_worker = w
+
+        def _on_done(ok: bool, msg: str) -> None:
+            self.btn_wall_toggle.setEnabled(True)
+            self.btn_wall_toggle.setText("设为 Windows 锁屏壁纸")
+            if ok:
+                self.tray.showMessage("星舰锁屏壁纸已更新", "已设为 Windows 锁屏壁纸，按 Win + L 即可查看。", QSystemTrayIcon.MessageIcon.Information, 3200)
+                QMessageBox.information(self, "星舰锁屏壁纸已应用", msg)
+            else:
+                QMessageBox.warning(self, "锁屏壁纸应用提示", msg)
+
+        w.done.connect(_on_done)
+        w.start()
+
+    def _open_system_lockscreen_settings(self) -> None:
+        from ui.starship_wallpaper import open_windows_lockscreen_settings
+        ok, msg = open_windows_lockscreen_settings()
+        if not ok:
+            QMessageBox.warning(self, "打开设置失败", msg)
+
     def _toggle_wallpaper(self) -> None:
         self._set_wallpaper_enabled(not self._is_wallpaper_attached(), silent=False)
 
@@ -5244,39 +5306,28 @@ class MainWindow(QMainWindow):
                 )
                 if self._latest_gpu is not None:
                     host.update_gpu_telemetry(self._gpu_to_dict(self._latest_gpu))
-                self.cfg["wallpaper_enabled"] = True
-                save_config(self.cfg)
                 self._refresh_wallpaper_buttons(True)
-                if self.stack.currentIndex() == 6:
-                    self._ensure_wallpaper_preview()
-                    self._sync_wallpaper_preview()
                 if not silent:
-                    self.tray.showMessage("星舰动态壁纸已开启", msg, QSystemTrayIcon.MessageIcon.Information, 3200)
+                    self.tray.showMessage("星舰动态锁屏已启动", msg, QSystemTrayIcon.MessageIcon.Information, 2600)
             else:
-                self.cfg["wallpaper_enabled"] = False
-                save_config(self.cfg)
                 self._refresh_wallpaper_buttons(False)
                 if not silent:
-                    QMessageBox.warning(self, "动态壁纸挂载提示", msg)
+                    QMessageBox.warning(self, "动态锁屏启动提示", msg)
         else:
             if self.wallpaper_host is not None:
                 self.wallpaper_host.stop()
                 self.wallpaper_host = None
-            self._release_wallpaper_preview()
-            self.cfg["wallpaper_enabled"] = False
-            save_config(self.cfg)
             self._refresh_wallpaper_buttons(False)
             if not silent:
-                self.tray.showMessage("星舰动态壁纸已关闭", "已还原为你的原生 Windows 桌面壁纸，并释放渲染资源。", QSystemTrayIcon.MessageIcon.Information, 2400)
+                self.tray.showMessage("星舰动态锁屏已退出", "已释放锁屏渲染资源。", QSystemTrayIcon.MessageIcon.Information, 2200)
 
     def _refresh_wallpaper_buttons(self, active: bool) -> None:
-        self.btn_top_wallpaper.setText("壁纸运行中" if active else " 壁纸")
+        self.btn_top_wallpaper.setText("动态锁屏中" if active else " 锁屏壁纸")
         self.btn_top_wallpaper.setProperty("active", active)
         self.btn_top_wallpaper.style().unpolish(self.btn_top_wallpaper)
         self.btn_top_wallpaper.style().polish(self.btn_top_wallpaper)
 
-        self.btn_wall_toggle.setText("⏹️ 关闭桌面动态壁纸" if active else "设为桌面动态壁纸")
-        self.act_tray_wall.setText("关闭星舰动态壁纸" if active else "开启星舰动态壁纸")
+        self.act_tray_wall.setText("退出星舰动态锁屏" if active else "启动星舰动态锁屏")
 
     def _open_fullscreen_preview(self) -> None:
         from ui.starship_wallpaper import FullscreenPreviewWindow

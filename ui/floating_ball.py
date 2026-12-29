@@ -231,7 +231,7 @@ class FloatingSpeedBall(QWidget):
         act_ai = menu.addAction("AI 智能体检")
         menu.addSeparator()
         act_game = menu.addAction("退出游戏模式" if self._game_mode else "开启游戏模式")
-        act_wall = menu.addAction("关闭星舰壁纸" if self._wallpaper_on else "开启星舰动态壁纸")
+        act_wall = menu.addAction("退出星舰动态锁屏" if self._wallpaper_on else "启动星舰动态锁屏")
         menu.addSeparator()
         act_hide = menu.addAction("隐藏悬浮球")
 

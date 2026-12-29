@@ -142,7 +142,7 @@ from ui.floating_ball import FloatingSpeedBall
 from ui.icons import ToggleSwitch, make_vector_icon
 from ui.quick_clean_dialog import QuickCleanDialog
 from ui.software_page import SoftwareManagerPage
-from ui.starship_wallpaper import WALLPAPER_THEMES
+from ui.starship_wallpaper import LOCKSCREEN_STYLES, WALLPAPER_THEMES
 from ui.stutter_dialog import StutterBacktrackDialog
 from ui.theme import build_eclipse_stylesheet
 from ui.widgets import DiskBarWidget, HealthGaugeWidget, ProcessVisualizerWidget, SparklineChart, create_app_icon
@@ -2057,14 +2057,25 @@ class MainWindow(QMainWindow):
         self._wall_preview_layout.addWidget(self._wall_placeholder, 1)
         lay.addWidget(preview_card, 1)
 
-        # 底部参数控制台
+        # 底部参数控制台（全系居中对称构图：5 种款式风格 × 5 套高级配色自由组合）
         ctrl_card = QFrame()
         ctrl_card.setObjectName("Card")
         cl = QHBoxLayout(ctrl_card)
         cl.setContentsMargins(16, 12, 16, 12)
-        cl.setSpacing(6)
+        cl.setSpacing(8)
 
-        cl.addWidget(QLabel("锁屏主题："))
+        cl.addWidget(QLabel("锁屏款式："))
+        self.cmb_wall_style = QComboBox()
+        self._style_keys = list(LOCKSCREEN_STYLES.keys())
+        for sk in self._style_keys:
+            self.cmb_wall_style.addItem(LOCKSCREEN_STYLES[sk]["name"], sk)
+        saved_style = self.cfg.get("wallpaper_style", "minimal_horizon")
+        if saved_style in self._style_keys:
+            self.cmb_wall_style.setCurrentIndex(self._style_keys.index(saved_style))
+        self.cmb_wall_style.currentIndexChanged.connect(self._on_wallpaper_settings_changed)
+        cl.addWidget(self.cmb_wall_style)
+
+        cl.addWidget(QLabel("配色方案："))
         self.cmb_wall_theme = QComboBox()
         self._theme_keys = list(WALLPAPER_THEMES.keys())
         for k in self._theme_keys:
@@ -2075,16 +2086,7 @@ class MainWindow(QMainWindow):
         self.cmb_wall_theme.currentIndexChanged.connect(self._on_wallpaper_settings_changed)
         cl.addWidget(self.cmb_wall_theme)
 
-        cl.addWidget(QLabel("锁屏布局："))
-        self.cmb_wall_layout = QComboBox()
-        self.cmb_wall_layout.addItem("右侧避让锁屏时钟", "avoid_left")
-        self.cmb_wall_layout.addItem("居中全屏星舰指挥台（推荐）", "center")
-        saved_layout = self.cfg.get("wallpaper_layout", "center")
-        self.cmb_wall_layout.setCurrentIndex(0 if saved_layout == "avoid_left" else 1)
-        self.cmb_wall_layout.currentIndexChanged.connect(self._on_wallpaper_settings_changed)
-        cl.addWidget(self.cmb_wall_layout)
-
-        cl.addWidget(QLabel("动态锁屏帧率："))
+        cl.addWidget(QLabel("动态帧率："))
         self.cmb_wall_fps = QComboBox()
         self.cmb_wall_fps.addItem("省电 12 FPS", 12)
         self.cmb_wall_fps.addItem("均衡 20 FPS（推荐）", 20)
@@ -5155,10 +5157,10 @@ class MainWindow(QMainWindow):
 
     def _get_wallpaper_params(self) -> Tuple[str, str, int, bool]:
         theme_key = self.cmb_wall_theme.currentData() or "starfleet_cyan"
-        layout_mode = self.cmb_wall_layout.currentData() or "avoid_left"
+        style_key = self.cmb_wall_style.currentData() or "minimal_horizon"
         fps = int(self.cmb_wall_fps.currentData() or 20)
         pause_fs = self.chk_wall_pause.isChecked()
-        return theme_key, layout_mode, fps, pause_fs
+        return theme_key, style_key, fps, pause_fs
 
     # ================= 触发式按需动态壁纸管理（未开启零加载零开销） ================= #
 
@@ -5203,9 +5205,9 @@ class MainWindow(QMainWindow):
     def _sync_wallpaper_preview(self) -> None:
         if self.wallpaper_preview is None:
             return
-        theme_key, layout_mode, _, _ = self._get_wallpaper_params()
+        theme_key, style_key, _, _ = self._get_wallpaper_params()
         self.wallpaper_preview.set_theme(theme_key)
-        self.wallpaper_preview.set_layout_mode(layout_mode)
+        self.wallpaper_preview.set_style(style_key)
         self.wallpaper_preview.update_telemetry(
             self._latest_snapshot,
             self._latest_groups,
@@ -5216,26 +5218,27 @@ class MainWindow(QMainWindow):
             self.wallpaper_preview.update_gpu_telemetry(self._gpu_to_dict(self._latest_gpu))
 
     def _on_wallpaper_settings_changed(self) -> None:
-        theme_key, layout_mode, fps, pause_fs = self._get_wallpaper_params()
+        theme_key, style_key, fps, pause_fs = self._get_wallpaper_params()
         self.cfg["wallpaper_theme"] = theme_key
-        self.cfg["wallpaper_layout"] = layout_mode
+        self.cfg["wallpaper_style"] = style_key
+        self.cfg["wallpaper_layout"] = "center"
         self.cfg["wallpaper_fps"] = fps
         self.cfg["wallpaper_pause_fullscreen"] = pause_fs
         save_config(self.cfg)
 
         self._sync_wallpaper_preview()
         if self._is_wallpaper_attached() and self.wallpaper_host is not None:
-            self.wallpaper_host.update_settings(theme_key, layout_mode, fps, pause_fs)
+            self.wallpaper_host.update_settings(theme_key, style_key, fps, pause_fs)
         if self._fullscreen_preview is not None and self._fullscreen_preview.isVisible():
             self._fullscreen_preview.canvas.set_theme(theme_key)
-            self._fullscreen_preview.canvas.set_layout_mode(layout_mode)
+            self._fullscreen_preview.canvas.set_style(style_key)
             self._fullscreen_preview.canvas.set_fps(fps)
 
     def _apply_windows_lockscreen_wallpaper(self) -> None:
-        """离屏渲染当前选中主题的高清星舰图片，并调用 Windows 原生 WinRT 接口设为系统锁屏壁纸。"""
+        """离屏渲染当前选中款式与配色的高清居中星舰图，并调用 Windows 原生 WinRT 接口设为系统锁屏壁纸。"""
         from ui.starship_wallpaper import apply_windows_lockscreen_image, render_lockscreen_wallpaper_png
 
-        theme_key, layout_mode, _, _ = self._get_wallpaper_params()
+        theme_key, style_key, _, _ = self._get_wallpaper_params()
         gpu_dict = self._gpu_to_dict(self._latest_gpu) if self._latest_gpu is not None else None
 
         self.btn_wall_toggle.setEnabled(False)
@@ -5244,7 +5247,7 @@ class MainWindow(QMainWindow):
 
         ok_render, img_or_err = render_lockscreen_wallpaper_png(
             theme_key=theme_key,
-            layout_mode=layout_mode,
+            style_key=style_key,
             snap=self._latest_snapshot,
             groups=self._latest_groups,
             gpu_info=gpu_dict,

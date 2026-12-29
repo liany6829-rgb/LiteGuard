@@ -143,11 +143,36 @@ def is_desktop_occluded_by_fullscreen() -> bool:
         return False
 
 
-# ---------------- 电影级科幻全息主题色板 ---------------- #
+# ---------------- 5 套不同视觉结构的居中锁屏款式 ---------------- #
+
+LOCKSCREEN_STYLES: Dict[str, Dict[str, str]] = {
+    "orbital_command": {
+        "name": "星舰轨道指挥台 · 全息遥测",
+        "desc": "居中星轨核球 + 左右对称硬件曲线与进程卫星阵列",
+    },
+    "minimal_horizon": {
+        "name": "极简星际时钟 · 现代极简",
+        "desc": "超大居中极简数字时钟 + 星际地平线流光弧 + 底部极简遥测胶囊",
+    },
+    "cyber_chrono": {
+        "name": "机械星环表盘 · 精密机械",
+        "desc": "居中多层正反转精密机械刻度表盘 + CPU/内存/GPU 三重霓虹外环",
+    },
+    "aurora_wave": {
+        "name": "深空极光流幕 · 艺术流光",
+        "desc": "多层流动贝塞尔极光幕布 + 漂浮星尘 + 纤细居中时钟与状态栏",
+    },
+    "blueprint_hud": {
+        "name": "星舰工程蓝图 · 战术格栅",
+        "desc": "精密工程蓝图坐标格 + 居中准星刻度 + 四角对称战术遥测舱",
+    },
+}
+
+# ---------------- 5 套电影级科幻全息主题色板 ---------------- #
 
 WALLPAPER_THEMES: Dict[str, Dict[str, str]] = {
     "starfleet_cyan": {
-        "name": "深空冰川 · Orbital HUD",
+        "name": "深空冰川 · 冰蓝",
         "bg_0": "#03060C",
         "bg_1": "#070D1A",
         "nebula_a": "#0EA5E9",
@@ -162,7 +187,7 @@ WALLPAPER_THEMES: Dict[str, Dict[str, str]] = {
         "muted": "#64748B",
     },
     "solaris_gold": {
-        "name": "太阳神琥珀 · Solaris Command",
+        "name": "太阳神琥珀 · 鎏金",
         "bg_0": "#070605",
         "bg_1": "#120E09",
         "nebula_a": "#D97706",
@@ -177,7 +202,7 @@ WALLPAPER_THEMES: Dict[str, Dict[str, str]] = {
         "muted": "#92816D",
     },
     "emerald_matrix": {
-        "name": "量子翡翠 · Quantum Matrix",
+        "name": "量子翡翠 · 青绿",
         "bg_0": "#030907",
         "bg_1": "#061511",
         "nebula_a": "#10B981",
@@ -190,6 +215,36 @@ WALLPAPER_THEMES: Dict[str, Dict[str, str]] = {
         "panel": "#071410",
         "text": "#ECFDF5",
         "muted": "#5E8B7E",
+    },
+    "nebula_violet": {
+        "name": "星云暮紫 · 紫罗兰",
+        "bg_0": "#06040D",
+        "bg_1": "#110A21",
+        "nebula_a": "#A855F7",
+        "nebula_b": "#EC4899",
+        "primary": "#C084FC",
+        "secondary": "#F472B6",
+        "accent": "#38BDF8",
+        "warn": "#FBBF24",
+        "danger": "#FB7185",
+        "panel": "#110B1E",
+        "text": "#F5F3FF",
+        "muted": "#8B7AA8",
+    },
+    "crimson_eclipse": {
+        "name": "赤蚀战舰 · 绯红橙",
+        "bg_0": "#0A0405",
+        "bg_1": "#18090B",
+        "nebula_a": "#F97316",
+        "nebula_b": "#E11D48",
+        "primary": "#FB7185",
+        "secondary": "#FB923C",
+        "accent": "#FDE047",
+        "warn": "#FBBF24",
+        "danger": "#EF4444",
+        "panel": "#160A0D",
+        "text": "#FFF1F2",
+        "muted": "#9E737A",
     },
 }
 
@@ -238,8 +293,10 @@ class StarshipTelemetryCanvas(QWidget):
     def __init__(self, preview_mode: bool = False, parent=None) -> None:
         super().__init__(parent)
         self.preview_mode = preview_mode
+        self._static_export = False
         self._theme_key = "starfleet_cyan"
-        self._layout_mode = "avoid_left"
+        self._style_key = "orbital_command"
+        self._layout_mode = "center"
         self._fps = 24
         self._pause_when_occluded = True
         self._is_occluded = False
@@ -319,8 +376,16 @@ class StarshipTelemetryCanvas(QWidget):
             self._bg_cache = None
             self.update()
 
+    def set_style(self, style_key: str) -> None:
+        if style_key in LOCKSCREEN_STYLES:
+            self._style_key = style_key
+            self._bg_cache = None
+            self.update()
+
     def set_layout_mode(self, mode: str) -> None:
-        self._layout_mode = mode
+        # 锁屏壁纸统一严格居中构图，保留此方法兼容旧调用
+        _ = mode
+        self._layout_mode = "center"
         self._bg_cache = None
         self.update()
 
@@ -412,12 +477,11 @@ class StarshipTelemetryCanvas(QWidget):
         compact = w < 900
         scale = max(0.45, min(1.0, w / 1600.0))
 
-        # 1 & 2) 静态深空背景 + 双源星云 + 精密暗网格（QPixmap 缓存，仅尺寸/主题/布局变更时重绘）
-        cx_frac = 0.56 if self._layout_mode == "avoid_left" else 0.50
-        core_cx = w * cx_frac
-        core_cy = h * 0.47
+        # 1 & 2) 静态深空背景 + 双源星云 + 按款式定制的底纹（全系严格居中对称）
+        core_cx = w * 0.50
+        core_cy = h * 0.48
 
-        cache_key = (int(w), int(h), self._theme_key, self._layout_mode)
+        cache_key = (int(w), int(h), self._theme_key, self._style_key)
         if self._bg_cache is None or self._bg_cache_key != cache_key:
             pm = QPixmap(int(w), int(h))
             bp = QPainter(pm)
@@ -427,31 +491,33 @@ class StarshipTelemetryCanvas(QWidget):
             bg_grad.setColorAt(1.0, QColor(theme["bg_0"]))
             bp.fillRect(0, 0, int(w), int(h), bg_grad)
 
-            neb_a = QRadialGradient(QPointF(core_cx, core_cy), max(w, h) * 0.45)
+            neb_a = QRadialGradient(QPointF(core_cx, core_cy), max(w, h) * 0.48)
             na = QColor(theme["nebula_a"])
-            na.setAlpha(34)
+            na.setAlpha(38 if self._style_key != "minimal_horizon" else 28)
             neb_a.setColorAt(0.0, na)
             neb_a.setColorAt(0.55, QColor(na.red(), na.green(), na.blue(), 10))
             neb_a.setColorAt(1.0, QColor(0, 0, 0, 0))
             bp.fillRect(0, 0, int(w), int(h), neb_a)
 
-            neb_b = QRadialGradient(QPointF(w * 0.84, h * 0.18), max(w, h) * 0.34)
+            neb_b = QRadialGradient(QPointF(w * 0.80, h * 0.20), max(w, h) * 0.36)
             nb = QColor(theme["nebula_b"])
             nb.setAlpha(28)
             neb_b.setColorAt(0.0, nb)
             neb_b.setColorAt(1.0, QColor(0, 0, 0, 0))
             bp.fillRect(0, 0, int(w), int(h), neb_b)
 
-            grid_step = max(36.0, 56.0 * scale)
-            bp.setPen(QPen(QColor(c_primary.red(), c_primary.green(), c_primary.blue(), 12), 1.0))
-            gx = 0.0
-            while gx < w:
-                bp.drawLine(QPointF(gx, 0), QPointF(gx, h))
-                gx += grid_step
-            gy = 0.0
-            while gy < h:
-                bp.drawLine(QPointF(0, gy), QPointF(w, gy))
-                gy += grid_step
+            if self._style_key in ("orbital_command", "blueprint_hud"):
+                grid_step = max(28.0, (40.0 if self._style_key == "blueprint_hud" else 56.0) * scale)
+                alpha_g = 22 if self._style_key == "blueprint_hud" else 12
+                bp.setPen(QPen(QColor(c_primary.red(), c_primary.green(), c_primary.blue(), alpha_g), 1.0))
+                gx = 0.0
+                while gx < w:
+                    bp.drawLine(QPointF(gx, 0), QPointF(gx, h))
+                    gx += grid_step
+                gy = 0.0
+                while gy < h:
+                    bp.drawLine(QPointF(0, gy), QPointF(w, gy))
+                    gy += grid_step
             bp.end()
             self._bg_cache = pm
             self._bg_cache_key = cache_key
@@ -470,9 +536,31 @@ class StarshipTelemetryCanvas(QWidget):
             p.setPen(Qt.PenStyle.NoPen)
             p.drawEllipse(QPointF(px, py), sr * scale, sr * scale)
 
-        # 避让桌面左侧图标区
-        safe_left = (w * 0.16) if (self._layout_mode == "avoid_left" and not compact) else (16.0 * scale)
-        safe_right = w - 22.0 * scale
+        # 根据不同款式分派渲染（全系严格居中构图，无避让偏移）
+        if self._style_key == "minimal_horizon":
+            self._paint_style_minimal_horizon(
+                p, w, h, scale, compact, c_panel, c_primary, c_secondary, c_accent, c_warn, c_text, c_muted
+            )
+            return
+        if self._style_key == "cyber_chrono":
+            self._paint_style_cyber_chrono(
+                p, w, h, scale, compact, c_panel, c_primary, c_secondary, c_accent, c_warn, c_danger, c_text, c_muted
+            )
+            return
+        if self._style_key == "aurora_wave":
+            self._paint_style_aurora_wave(
+                p, w, h, scale, compact, c_panel, c_primary, c_secondary, c_accent, c_text, c_muted
+            )
+            return
+        if self._style_key == "blueprint_hud":
+            self._paint_style_blueprint_hud(
+                p, w, h, scale, compact, c_panel, c_primary, c_secondary, c_accent, c_warn, c_text, c_muted
+            )
+            return
+
+        # 默认款式：orbital_command（严格居中对称星舰指挥台）
+        safe_left = 24.0 * scale
+        safe_right = w - 24.0 * scale
         safe_top = 18.0 * scale
         safe_bottom = h - 22.0 * scale
 
@@ -512,6 +600,328 @@ class StarshipTelemetryCanvas(QWidget):
             p, QRectF(safe_left, safe_bottom - log_h, safe_right - safe_left, log_h),
             scale, compact, c_panel, c_primary, c_secondary, c_accent, c_text, c_muted,
         )
+
+    def _telemetry_numbers(self) -> Tuple[float, float, float, float, str]:
+        cpu = float(getattr(self._snapshot, "cpu_pct", 0.0)) if self._snapshot else 0.0
+        ram = float(getattr(self._snapshot, "mem_pct", 0.0)) if self._snapshot else 0.0
+        gpu = float(self._gpu_info.get("gpu_util", 0.0) or 0.0) if self._gpu_info else 0.0
+        temp = float(self._gpu_info.get("temp_c", 0.0) or 0.0) if self._gpu_info else 0.0
+        gpu_name = str(self._gpu_info.get("name", "") or "集成/独立显卡")
+        return cpu, ram, gpu, temp, gpu_name
+
+    @staticmethod
+    def _cn_date_line() -> str:
+        wds = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
+        lt = time.localtime()
+        return f"{lt.tm_year} 年 {lt.tm_mon:02d} 月 {lt.tm_mday:02d} 日  ·  {wds[lt.tm_wday]}"
+
+    def _paint_style_minimal_horizon(
+        self, p: QPainter, w: float, h: float, scale: float, compact: bool,
+        c_panel: QColor, c_primary: QColor, c_secondary: QColor, c_accent: QColor, c_warn: QColor, c_text: QColor, c_muted: QColor,
+    ) -> None:
+        """款式 2：极简星际时钟 · 居中大时钟 + 柔和星球地平线流光弧 + 底部极简遥测胶囊。"""
+        cx = w * 0.5
+        cpu, ram, gpu, temp, _ = self._telemetry_numbers()
+
+        # 底部巨型星球地平线圆弧 + 柔和辉光
+        horizon_r = max(w, h) * 0.92
+        horizon_cy = h * 0.78 + horizon_r
+        glow = QRadialGradient(QPointF(cx, h * 0.78), w * 0.48)
+        g0 = QColor(c_primary)
+        g0.setAlpha(68)
+        glow.setColorAt(0.0, g0)
+        g1 = QColor(c_secondary)
+        g1.setAlpha(22)
+        glow.setColorAt(0.45, g1)
+        glow.setColorAt(1.0, QColor(0, 0, 0, 0))
+        p.setBrush(QBrush(glow))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawEllipse(QPointF(cx, h * 0.80), w * 0.46, h * 0.24)
+
+        # 星球暗面本体 + 高光边缘弧
+        p.setBrush(QBrush(QColor(4, 7, 14, 240)))
+        edge = QColor(c_primary)
+        edge.setAlpha(210)
+        p.setPen(QPen(edge, max(1.6, 2.4 * scale)))
+        p.drawEllipse(QPointF(cx, horizon_cy), horizon_r, horizon_r)
+
+        # 上方纤细星轨装饰环
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        arc_c = QColor(c_secondary)
+        arc_c.setAlpha(55)
+        p.setPen(QPen(arc_c, 1.0, Qt.PenStyle.DashLine))
+        p.drawEllipse(QPointF(cx, h * 0.40), w * 0.26, h * 0.14)
+
+        # 顶部极简徽标
+        p.setPen(c_muted)
+        p.setFont(QFont("Consolas", max(8, int(11 * scale)), QFont.Weight.DemiBold))
+        p.drawText(QRectF(0, h * 0.12, w, 26 * scale), Qt.AlignmentFlag.AlignCenter, f"LITEGUARD  ·  {self._hostname}")
+
+        # 超大居中主视觉（动态锁屏显示实时时钟；静态导出为 Windows 锁屏图时显示永不过时的极简星际铭牌，避免与 Win+L 系统时钟冲突）
+        p.setPen(c_text)
+        if self._static_export:
+            p.setFont(QFont("Segoe UI Light", max(38, int(86 * scale)), QFont.Weight.Light))
+            p.drawText(QRectF(0, h * 0.25, w, 126 * scale), Qt.AlignmentFlag.AlignCenter, "LITEGUARD")
+            p.setPen(c_primary)
+            p.setFont(QFont("Microsoft YaHei UI", max(10, int(15 * scale)), QFont.Weight.Medium))
+            p.drawText(QRectF(0, h * 0.44, w, 34 * scale), Qt.AlignmentFlag.AlignCenter, "星 际 轨 道 守 护 系 统  ·  ORBITAL EDITION")
+        else:
+            p.setFont(QFont("Segoe UI Light", max(46, int(118 * scale)), QFont.Weight.Light))
+            p.drawText(QRectF(0, h * 0.23, w, 150 * scale), Qt.AlignmentFlag.AlignCenter, time.strftime("%H:%M"))
+            p.setPen(c_primary)
+            p.setFont(QFont("Microsoft YaHei UI", max(10, int(16 * scale)), QFont.Weight.Medium))
+            p.drawText(QRectF(0, h * 0.45, w, 34 * scale), Qt.AlignmentFlag.AlignCenter, self._cn_date_line())
+
+        # 底部极简一行遥测胶囊
+        pill_w = min(w * 0.72, 640.0 * scale)
+        pill_h = max(36.0, 44.0 * scale)
+        pill_rect = QRectF(cx - pill_w / 2.0, h * 0.85, pill_w, pill_h)
+        bg = QColor(c_panel)
+        bg.setAlpha(188)
+        p.setBrush(QBrush(bg))
+        bd = QColor(c_primary)
+        bd.setAlpha(95)
+        p.setPen(QPen(bd, 1.1))
+        p.drawRoundedRect(pill_rect, pill_h / 2.0, pill_h / 2.0)
+
+        gpu_seg = f"GPU {gpu:.0f}% ({temp:.0f}°C)" if temp > 0 else f"GPU {gpu:.0f}%"
+        info = f"CPU {cpu:.0f}%   |   内存 {ram:.0f}%   |   {gpu_seg}   |   轻盾实时守护"
+        p.setPen(c_text)
+        p.setFont(QFont("Microsoft YaHei UI", max(8, int(11.5 * scale))))
+        p.drawText(pill_rect, Qt.AlignmentFlag.AlignCenter, info)
+
+    def _paint_style_cyber_chrono(
+        self, p: QPainter, w: float, h: float, scale: float, compact: bool,
+        c_panel: QColor, c_primary: QColor, c_secondary: QColor, c_accent: QColor, c_warn: QColor, c_danger: QColor, c_text: QColor, c_muted: QColor,
+    ) -> None:
+        """款式 3：机械星环表盘 · 居中多层正反转精密机械刻度 + 三重硬件外环。"""
+        cx, cy = w * 0.5, h * 0.47
+        base_r = min(w, h) * 0.31
+        cpu, ram, gpu, temp, _ = self._telemetry_numbers()
+
+        # 外圈 120 格机械精密刻度（随相位缓慢旋转）
+        p.save()
+        p.translate(cx, cy)
+        p.rotate(self._phase * 0.12)
+        for i in range(120):
+            ang = math.radians(i * 3.0)
+            is_major = (i % 10 == 0)
+            r_in = base_r * (0.94 if is_major else 0.97)
+            r_out = base_r * 1.04
+            col = QColor(c_primary if is_major else c_muted)
+            col.setAlpha(190 if is_major else 85)
+            p.setPen(QPen(col, 1.8 if is_major else 1.0))
+            p.drawLine(QPointF(math.cos(ang) * r_in, math.sin(ang) * r_in), QPointF(math.cos(ang) * r_out, math.sin(ang) * r_out))
+        p.restore()
+
+        # 反向旋转内机械齿轮虚线环
+        p.save()
+        p.translate(cx, cy)
+        p.rotate(-self._phase * 0.28)
+        inner_c = QColor(c_secondary)
+        inner_c.setAlpha(110)
+        p.setPen(QPen(inner_c, 1.6, Qt.PenStyle.DashDotLine))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(QPointF(0, 0), base_r * 0.68, base_r * 0.68)
+        p.restore()
+
+        # 三层硬件弧形外仪表（CPU / 内存 / GPU）
+        rings = [
+            (base_r * 0.87, max(4.0, 6.5 * scale), cpu, c_primary),
+            (base_r * 0.79, max(3.5, 5.5 * scale), ram, c_secondary),
+            (base_r * 0.72, max(3.0, 4.8 * scale), gpu, c_accent),
+        ]
+        for rr, thick, pct, col in rings:
+            rc = QRectF(cx - rr, cy - rr, rr * 2, rr * 2)
+            bg_c = QColor(col)
+            bg_c.setAlpha(30)
+            p.setPen(QPen(bg_c, thick, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.drawArc(rc, 0, 360 * 16)
+            p.setPen(QPen(col, thick, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            span = -int(max(4.0, min(100.0, pct)) / 100.0 * 360.0 * 16)
+            p.drawArc(rc, 90 * 16, span)
+
+        # 表盘中心大时钟或星舰铭牌
+        p.setPen(c_text)
+        if self._static_export:
+            p.setFont(QFont("Consolas", max(22, int(40 * scale)), QFont.Weight.Bold))
+            p.drawText(QRectF(cx - base_r, cy - 34 * scale, base_r * 2, 50 * scale), Qt.AlignmentFlag.AlignCenter, "LITEGUARD")
+            p.setPen(c_muted)
+            p.setFont(QFont("Consolas", max(8, int(11 * scale))))
+            p.drawText(QRectF(cx - base_r, cy + 20 * scale, base_r * 2, 24 * scale), Qt.AlignmentFlag.AlignCenter, f"CHRONO CORE  ·  {self._hostname}")
+        else:
+            p.setFont(QFont("Consolas", max(26, int(52 * scale)), QFont.Weight.Bold))
+            p.drawText(QRectF(cx - base_r, cy - 42 * scale, base_r * 2, 58 * scale), Qt.AlignmentFlag.AlignCenter, time.strftime("%H:%M:%S"))
+            p.setPen(c_muted)
+            p.setFont(QFont("Microsoft YaHei UI", max(8, int(11 * scale))))
+            p.drawText(QRectF(cx - base_r, cy + 20 * scale, base_r * 2, 24 * scale), Qt.AlignmentFlag.AlignCenter, self._cn_date_line())
+
+        # 底部居中的 3 枚精密读数卡片 + 音频感实时频谱条
+        card_w = min(w * 0.22, 210.0 * scale)
+        card_h = max(44.0, 56.0 * scale)
+        gap = 16.0 * scale
+        total_w = card_w * 3 + gap * 2
+        start_x = cx - total_w / 2.0
+        card_y = h - card_h - 26.0 * scale
+        specs = [
+            ("CPU 处理器", f"{cpu:.1f}%", c_primary),
+            ("物理内存 RAM", f"{ram:.1f}%", c_secondary),
+            ("独立显卡 GPU", f"{gpu:.0f}% · {temp:.0f}°C" if temp > 0 else f"{gpu:.0f}%", c_accent),
+        ]
+        for idx, (lbl, val, col) in enumerate(specs):
+            rect = QRectF(start_x + idx * (card_w + gap), card_y, card_w, card_h)
+            _draw_hud_panel(p, rect, c_panel, col, cut=8.0 * scale)
+            p.setPen(c_muted)
+            p.setFont(QFont("Microsoft YaHei UI", max(7, int(9.5 * scale))))
+            p.drawText(rect.adjusted(12 * scale, 6 * scale, -8 * scale, -24 * scale), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, lbl)
+            p.setPen(col)
+            p.setFont(QFont("Consolas", max(10, int(15 * scale)), QFont.Weight.Bold))
+            p.drawText(rect.adjusted(12 * scale, 22 * scale, -8 * scale, -4 * scale), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, val)
+
+    def _paint_style_aurora_wave(
+        self, p: QPainter, w: float, h: float, scale: float, compact: bool,
+        c_panel: QColor, c_primary: QColor, c_secondary: QColor, c_accent: QColor, c_text: QColor, c_muted: QColor,
+    ) -> None:
+        """款式 4：深空极光流幕 · 多层半透明贝塞尔极光幕布 + 纤细居中时钟。"""
+        cpu, ram, gpu, temp, _ = self._telemetry_numbers()
+        t = self._phase * 0.03
+
+        # 3 层流动极光带
+        bands = [
+            (h * 0.56, h * 0.14, 1.0, c_primary, 76),
+            (h * 0.62, h * 0.11, 1.45, c_secondary, 64),
+            (h * 0.68, h * 0.09, 0.82, c_accent, 52),
+        ]
+        for base_y, amp, freq, col, alpha in bands:
+            path = QPainterPath()
+            path.moveTo(0, h)
+            steps = 36
+            for i in range(steps + 1):
+                u = i / float(steps)
+                x = u * w
+                y = base_y + math.sin(u * math.tau * freq + t) * amp + math.cos(u * math.pi * 3.0 - t * 0.7) * (amp * 0.35)
+                if i == 0:
+                    path.lineTo(x, y)
+                else:
+                    path.lineTo(x, y)
+            path.lineTo(w, h)
+            path.closeSubpath()
+
+            grad = QLinearGradient(0, base_y - amp, 0, h)
+            c_top = QColor(col)
+            c_top.setAlpha(alpha)
+            c_mid = QColor(col)
+            c_mid.setAlpha(int(alpha * 0.28))
+            grad.setColorAt(0.0, c_top)
+            grad.setColorAt(0.55, c_mid)
+            grad.setColorAt(1.0, QColor(0, 0, 0, 0))
+            p.setBrush(QBrush(grad))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.drawPath(path)
+
+            # 极光亮脊细线
+            ridge = QPainterPath()
+            for i in range(steps + 1):
+                u = i / float(steps)
+                x = u * w
+                y = base_y + math.sin(u * math.tau * freq + t) * amp + math.cos(u * math.pi * 3.0 - t * 0.7) * (amp * 0.35)
+                if i == 0:
+                    ridge.moveTo(x, y)
+                else:
+                    ridge.lineTo(x, y)
+            rc = QColor(col)
+            rc.setAlpha(min(220, alpha * 2 + 30))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(rc, max(1.2, 2.0 * scale)))
+            p.drawPath(ridge)
+
+        # 居中艺术排版时钟或极光标题
+        p.setPen(c_text)
+        if self._static_export:
+            p.setFont(QFont("Segoe UI", max(36, int(78 * scale)), QFont.Weight.Thin))
+            p.drawText(QRectF(0, h * 0.21, w, 118 * scale), Qt.AlignmentFlag.AlignCenter, "A U R O R A")
+            p.setFont(QFont("Microsoft YaHei UI", max(10, int(14 * scale))))
+            p.drawText(QRectF(0, h * 0.39, w, 30 * scale), Qt.AlignmentFlag.AlignCenter, f"轻盾星舰 · {self._hostname}")
+        else:
+            p.setFont(QFont("Segoe UI", max(44, int(106 * scale)), QFont.Weight.Thin))
+            p.drawText(QRectF(0, h * 0.19, w, 138 * scale), Qt.AlignmentFlag.AlignCenter, time.strftime("%H:%M"))
+            p.setFont(QFont("Microsoft YaHei UI", max(10, int(15 * scale))))
+            p.drawText(QRectF(0, h * 0.40, w, 30 * scale), Qt.AlignmentFlag.AlignCenter, self._cn_date_line())
+
+        p.setPen(c_muted)
+        p.setFont(QFont("Consolas", max(8, int(11 * scale))))
+        sub = f"AURORA TELEMETRY  ·  CPU {cpu:.0f}%  ·  RAM {ram:.0f}%  ·  GPU {gpu:.0f}%"
+        if temp > 0:
+            sub += f" ({temp:.0f}°C)"
+        p.drawText(QRectF(0, h * 0.87, w, 26 * scale), Qt.AlignmentFlag.AlignCenter, sub)
+
+    def _paint_style_blueprint_hud(
+        self, p: QPainter, w: float, h: float, scale: float, compact: bool,
+        c_panel: QColor, c_primary: QColor, c_secondary: QColor, c_accent: QColor, c_warn: QColor, c_text: QColor, c_muted: QColor,
+    ) -> None:
+        """款式 5：星舰工程蓝图 · 居中精密准星坐标 + 四角对称战术数据舱。"""
+        cx, cy = w * 0.5, h * 0.5
+        cpu, ram, gpu, temp, gpu_name = self._telemetry_numbers()
+        margin = 24.0 * scale
+
+        # 外框工程蓝图边框与居中十字标尺
+        frame_c = QColor(c_primary)
+        frame_c.setAlpha(95)
+        p.setPen(QPen(frame_c, 1.2))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRect(QRectF(margin, margin, w - margin * 2, h - margin * 2))
+
+        axis_c = QColor(c_primary)
+        axis_c.setAlpha(45)
+        p.setPen(QPen(axis_c, 1.0, Qt.PenStyle.DashLine))
+        p.drawLine(QPointF(margin, cy), QPointF(w - margin, cy))
+        p.drawLine(QPointF(cx, margin), QPointF(cx, h - margin))
+
+        # 居中准星与数字时钟
+        ret_r = min(w, h) * 0.22
+        p.setPen(QPen(QColor(c_primary.red(), c_primary.green(), c_primary.blue(), 135), 1.4))
+        p.drawEllipse(QPointF(cx, cy), ret_r, ret_r)
+        p.setPen(QPen(QColor(c_secondary.red(), c_secondary.green(), c_secondary.blue(), 95), 1.0, Qt.PenStyle.DotLine))
+        p.drawEllipse(QPointF(cx, cy), ret_r * 1.22, ret_r * 1.22)
+
+        p.setPen(c_text)
+        if self._static_export:
+            p.setFont(QFont("Consolas", max(20, int(36 * scale)), QFont.Weight.Bold))
+            p.drawText(QRectF(cx - ret_r, cy - 36 * scale, ret_r * 2, 52 * scale), Qt.AlignmentFlag.AlignCenter, "LITEGUARD")
+            p.setPen(c_primary)
+            p.setFont(QFont("Consolas", max(8, int(11 * scale)), QFont.Weight.DemiBold))
+            p.drawText(QRectF(cx - ret_r, cy + 16 * scale, ret_r * 2, 22 * scale), Qt.AlignmentFlag.AlignCenter, "BLUEPRINT // SYSTEM LOCK")
+        else:
+            p.setFont(QFont("Consolas", max(26, int(56 * scale)), QFont.Weight.Bold))
+            p.drawText(QRectF(cx - ret_r, cy - 46 * scale, ret_r * 2, 62 * scale), Qt.AlignmentFlag.AlignCenter, time.strftime("%H:%M"))
+            p.setPen(c_primary)
+            p.setFont(QFont("Consolas", max(8, int(11 * scale)), QFont.Weight.DemiBold))
+            p.drawText(QRectF(cx - ret_r, cy + 18 * scale, ret_r * 2, 22 * scale), Qt.AlignmentFlag.AlignCenter, time.strftime("%Y-%m-%d  %H:%M:%S"))
+        p.setPen(c_muted)
+        p.setFont(QFont("Consolas", max(7, int(9.5 * scale))))
+        p.drawText(QRectF(cx - ret_r, cy + 42 * scale, ret_r * 2, 20 * scale), Qt.AlignmentFlag.AlignCenter, f"UNIT // {self._hostname}")
+
+        # 四角对称战术数据舱
+        cw = min(w * 0.27, 300.0 * scale)
+        ch = min(h * 0.22, 132.0 * scale)
+        pad = margin + 16.0 * scale
+        corners = [
+            (QRectF(pad, pad, cw, ch), "SYS-01 // 处理器态势", f"CPU {cpu:.1f}%", f"历史峰值 {max(self._cpu_hist):.0f}%", c_primary),
+            (QRectF(w - pad - cw, pad, cw, ch), "SYS-02 // 内存阵列", f"RAM {ram:.1f}%", f"状态 {'高负载' if ram >= 80 else '稳定运行'}", c_secondary),
+            (QRectF(pad, h - pad - ch, cw, ch), "SYS-03 // 图形核心", f"GPU {gpu:.0f}%", f"{gpu_name[:22]} · {temp:.0f}°C" if temp > 0 else gpu_name[:24], c_accent),
+            (QRectF(w - pad - cw, h - pad - ch, cw, ch), "SYS-04 // 轻盾守护", "GUARD ONLINE", f"活跃应用 {len(self._groups)} 组 · 零广告零捆绑", c_warn),
+        ]
+        for rect, head, big_val, foot_txt, col in corners:
+            _draw_hud_panel(p, rect, c_panel, col, cut=10.0 * scale)
+            p.setPen(c_muted)
+            p.setFont(QFont("Consolas", max(7, int(9.2 * scale)), QFont.Weight.DemiBold))
+            p.drawText(rect.adjusted(14 * scale, 10 * scale, -10 * scale, -ch + 32 * scale), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, head)
+            p.setPen(col)
+            p.setFont(QFont("Consolas", max(14, int(24 * scale)), QFont.Weight.Bold))
+            p.drawText(rect.adjusted(14 * scale, 34 * scale, -10 * scale, -32 * scale), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, big_val)
+            p.setPen(c_text)
+            p.setFont(QFont("Microsoft YaHei UI", max(7, int(9.5 * scale))))
+            p.drawText(rect.adjusted(14 * scale, ch - 32 * scale, -10 * scale, -8 * scale), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, foot_txt)
 
     def _draw_top_hud(
         self, p: QPainter, x: float, y: float, width: float, scale: float, compact: bool,
@@ -915,7 +1325,7 @@ class FullscreenPreviewWindow(QWidget):
 
     closed_signal = Signal()
 
-    def __init__(self, theme_key: str, layout_mode: str, fps: int, parent=None) -> None:
+    def __init__(self, theme_key: str, style_key: str, fps: int, parent=None) -> None:
         super().__init__(parent)
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
         self.setWindowTitle("星舰动态锁屏 · 全屏屏保（按 ESC 退出）")
@@ -923,7 +1333,7 @@ class FullscreenPreviewWindow(QWidget):
         self.canvas.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.canvas.set_pause_when_occluded(False)
         self.canvas.set_theme(theme_key)
-        self.canvas.set_layout_mode(layout_mode)
+        self.canvas.set_style(style_key)
         self.canvas.set_fps(fps)
         self.canvas.push_log("星舰动态锁屏已启动 · 按 ESC 或双击画面退出")
 
@@ -946,7 +1356,7 @@ class FullscreenPreviewWindow(QWidget):
 
 def render_lockscreen_wallpaper_png(
     theme_key: str,
-    layout_mode: str,
+    style_key: str = "orbital_command",
     snap: Optional[SystemSnapshot] = None,
     groups: Optional[List[AppGroup]] = None,
     gpu_info: Optional[Dict[str, object]] = None,
@@ -954,7 +1364,7 @@ def render_lockscreen_wallpaper_png(
     game_mode: bool = False,
     out_path: Optional[Path] = None,
 ) -> Tuple[bool, str]:
-    """按主显示器原生分辨率离屏渲染高清星舰锁屏壁纸 PNG，渲染完成后立刻释放画布。"""
+    """按主显示器原生分辨率离屏渲染居中高清星舰锁屏壁纸 PNG，渲染完成后立刻释放画布。"""
     screen = QApplication.primaryScreen()
     if screen is not None:
         geo = screen.geometry()
@@ -966,13 +1376,14 @@ def render_lockscreen_wallpaper_png(
 
     save_dir = Path(os.environ.get("LOCALAPPDATA", ".")) / "LiteGuard" / "lockscreen"
     save_dir.mkdir(parents=True, exist_ok=True)
-    target = out_path or (save_dir / f"liteguard_lockscreen_{theme_key}_{int(time.time())}.png")
+    target = out_path or (save_dir / f"liteguard_lockscreen_{style_key}_{theme_key}_{int(time.time())}.png")
 
     canvas = StarshipTelemetryCanvas(preview_mode=True)
     try:
         canvas.stop_timers()
+        canvas._static_export = True
         canvas.set_theme(theme_key)
-        canvas.set_layout_mode(layout_mode)
+        canvas.set_style(style_key)
         canvas.update_telemetry(snap, groups, intercept_count, game_mode)
         if gpu_info:
             canvas.update_gpu_telemetry(gpu_info)
@@ -1059,12 +1470,12 @@ class LockscreenOverlayHost:
         self.window: Optional[FullscreenPreviewWindow] = None
         self.attached: bool = False
 
-    def start(self, theme_key: str, layout_mode: str, fps: int, pause_fullscreen: bool = True) -> Tuple[bool, str]:
+    def start(self, theme_key: str, style_key: str, fps: int, pause_fullscreen: bool = True) -> Tuple[bool, str]:
         _ = pause_fullscreen
         if self.attached and self.window is not None and self.window.isVisible():
-            self.update_settings(theme_key, layout_mode, fps, pause_fullscreen)
+            self.update_settings(theme_key, style_key, fps, pause_fullscreen)
             return True, "星舰动态锁屏已在运行中"
-        win = FullscreenPreviewWindow(theme_key, layout_mode, fps)
+        win = FullscreenPreviewWindow(theme_key, style_key, fps)
         win.closed_signal.connect(self._on_closed)
         self.window = win
         self.attached = True
@@ -1075,11 +1486,11 @@ class LockscreenOverlayHost:
         self.attached = False
         self.window = None
 
-    def update_settings(self, theme_key: str, layout_mode: str, fps: int, pause_fullscreen: bool = True) -> None:
+    def update_settings(self, theme_key: str, style_key: str, fps: int, pause_fullscreen: bool = True) -> None:
         _ = pause_fullscreen
         if self.window is not None:
             self.window.canvas.set_theme(theme_key)
-            self.window.canvas.set_layout_mode(layout_mode)
+            self.window.canvas.set_style(style_key)
             self.window.canvas.set_fps(fps)
 
     def update_gpu_telemetry(self, gpu_info: Dict[str, object]) -> None:

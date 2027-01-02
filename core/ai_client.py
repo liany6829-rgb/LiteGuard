@@ -160,6 +160,60 @@ class OpenAICompatibleClient:
             return False, "尚未填写 API Key（如使用本地 Ollama / LM Studio 则可留空）"
         return True, "已就绪"
 
+    def _is_ollama_endpoint(self) -> bool:
+        low = (self.base_url or "").strip().lower()
+        return (":11434" in low) or low.endswith("/api/chat")
+
+    def _ollama_chat_endpoint(self) -> str:
+        url = (self.base_url or "").strip().rstrip("/")
+        if url.endswith("/api/chat"):
+            return url
+        for suffix in ("/v1/chat/completions", "/v1", "/api"):
+            if url.lower().endswith(suffix):
+                url = url[: -len(suffix)]
+                break
+        return f"{url.rstrip('/')}/api/chat"
+
+    @staticmethod
+    def _convert_messages_for_ollama(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """将 OpenAI 协议消息列表无损转换为 Ollama 原生 /api/chat 格式（支持多轮 tool_calls）。"""
+        converted: List[Dict[str, Any]] = []
+        for m in messages:
+            role = str(m.get("role") or "user")
+            item: Dict[str, Any] = {
+                "role": role,
+                "content": "" if m.get("content") is None else str(m.get("content")),
+            }
+            if role == "assistant" and m.get("tool_calls"):
+                tc_list = []
+                for tc in m.get("tool_calls") or []:
+                    fn = tc.get("function") or {}
+                    raw_args = fn.get("arguments")
+                    if isinstance(raw_args, dict):
+                        args_obj = raw_args
+                    else:
+                        try:
+                            parsed = json.loads(str(raw_args or "{}"))
+                            args_obj = parsed if isinstance(parsed, dict) else {}
+                        except Exception:
+                            args_obj = {}
+                    tc_list.append(
+                        {
+                            "function": {
+                                "name": str(fn.get("name") or ""),
+                                "arguments": args_obj,
+                            }
+                        }
+                    )
+                if tc_list:
+                    item["tool_calls"] = tc_list
+            elif role == "tool":
+                tname = str(m.get("tool_name") or m.get("name") or "").strip()
+                if tname:
+                    item["tool_name"] = tname
+            converted.append(item)
+        return converted
+
     def chat(
         self,
         messages: List[Dict[str, Any]],
@@ -171,18 +225,38 @@ class OpenAICompatibleClient:
         if not ok:
             raise AIClientError(msg)
 
-        endpoint = normalize_chat_endpoint(self.base_url)
-        payload: Dict[str, Any] = {
-            "model": self.model,
-            "messages": messages,
-            "temperature": self.temperature,
-            "stream": False,
-        }
-        if tools:
-            payload["tools"] = tools
-            payload["tool_choice"] = tool_choice or "auto"
-        if max_tokens is not None:
-            payload["max_tokens"] = int(max_tokens)
+        use_ollama_native = self._is_ollama_endpoint()
+        if use_ollama_native:
+            # Ollama /v1 兼容层默认上下文仅 4096，容易在全量工具调用时超限；
+            # 改走 Ollama 原生 /api/chat 并显式开启 12288 上下文，同时保持 100% GPU 与完整工具调用能力。
+            endpoint = self._ollama_chat_endpoint()
+            opts: Dict[str, Any] = {
+                "temperature": self.temperature,
+                "num_ctx": 12288,
+            }
+            if max_tokens is not None:
+                opts["num_predict"] = int(max_tokens)
+            payload: Dict[str, Any] = {
+                "model": self.model,
+                "messages": self._convert_messages_for_ollama(messages),
+                "stream": False,
+                "options": opts,
+            }
+            if tools:
+                payload["tools"] = tools
+        else:
+            endpoint = normalize_chat_endpoint(self.base_url)
+            payload = {
+                "model": self.model,
+                "messages": messages,
+                "temperature": self.temperature,
+                "stream": False,
+            }
+            if tools:
+                payload["tools"] = tools
+                payload["tool_choice"] = tool_choice or "auto"
+            if max_tokens is not None:
+                payload["max_tokens"] = int(max_tokens)
 
         headers = {
             "Content-Type": "application/json",
@@ -213,9 +287,9 @@ class OpenAICompatibleClient:
                 raise AIClientError(f"接口地址或模型不存在 (404)：{detail or endpoint}")
             if e.code == 429:
                 raise AIClientError(f"请求频率超限或额度不足 (429)：{detail or '请稍后重试或检查账户余额'}")
-            raise AIClientError(f"云端接口返回 HTTP {e.code}：{detail or err_body[:240]}")
+            raise AIClientError(f"AI 接口返回 HTTP {e.code}：{detail or err_body[:240]}")
         except urllib.error.URLError as e:
-            raise AIClientError(f"无法连接到 AI 接口：{e.reason}（请检查网络、代理或 Base URL）")
+            raise AIClientError(f"无法连接到 AI 接口：{e.reason}（请检查服务是否启动、网络或 Base URL）")
         except TimeoutError:
             raise AIClientError(f"AI 响应超时（超过 {self.timeout_sec} 秒），可稍后重试或在设置中调大超时时间。")
         except Exception as e:
@@ -227,16 +301,25 @@ class OpenAICompatibleClient:
         except Exception as e:
             raise AIClientError(f"接口返回非 JSON 内容：{e} | 片段：{raw_text[:200]}")
 
-        choices = body.get("choices") or []
-        if not choices:
-            err_detail = _extract_api_error(raw_text)
-            raise AIClientError(f"接口未返回有效回复：{err_detail or raw_text[:200]}")
+        if use_ollama_native and isinstance(body.get("message"), dict):
+            message = body.get("message") or {}
+            finish_reason = str(body.get("done_reason") or "stop")
+            prompt_tokens = int(body.get("prompt_eval_count") or 0)
+            completion_tokens = int(body.get("eval_count") or 0)
+        else:
+            choices = body.get("choices") or []
+            if not choices:
+                err_detail = _extract_api_error(raw_text)
+                raise AIClientError(f"接口未返回有效回复：{err_detail or raw_text[:200]}")
+            first = choices[0]
+            message = first.get("message") or {}
+            finish_reason = str(first.get("finish_reason") or "")
+            usage = body.get("usage") or {}
+            prompt_tokens = int(usage.get("prompt_tokens") or 0)
+            completion_tokens = int(usage.get("completion_tokens") or 0)
 
-        first = choices[0]
-        message = first.get("message") or {}
         content = message.get("content") or ""
         if isinstance(content, list):
-            # 兼容多段结构化 content
             parts = []
             for seg in content:
                 if isinstance(seg, dict) and seg.get("text"):
@@ -270,13 +353,12 @@ class OpenAICompatibleClient:
                     )
                 )
 
-        usage = body.get("usage") or {}
         return ChatCompletionResult(
             content=str(content).strip(),
             tool_calls=parsed_calls,
-            finish_reason=str(first.get("finish_reason") or ""),
-            prompt_tokens=int(usage.get("prompt_tokens") or 0),
-            completion_tokens=int(usage.get("completion_tokens") or 0),
+            finish_reason=finish_reason,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
             elapsed_ms=elapsed_ms,
             raw_message=message,
         )
